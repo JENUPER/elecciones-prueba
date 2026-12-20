@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Elecciones Primarias Sindicales - Sistema de Votación y Escrutinio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- jsPDF y jsPDF-AutoTable para generación oficial del Acta en PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Estilos de impresión para el Acta Oficial de Escrutinio */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        color: black !important;
+        padding: 20px;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    /* Animaciones suaves */
+    .fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Optimizaciones táctiles y móviles */
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+    button, a, input {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @media (max-width: 640px) {
+      input[type="text"],
+      input[type="email"],
+      input[type="password"] {
+        font-size: 16px !important; /* Evita auto-zoom en iOS Safari */
+      }
+      body {
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Barra de Navegación Superior -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+          <i class="fa-solid fa-check-to-slot text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">Primarias Sindicales</h1>
+          <p class="text-xs text-slate-400 flex items-center gap-1.5">
+            <span id="connection-dot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+            <span id="connection-text">Conectando a base de datos...</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <button id="nav-voter-btn" onclick="switchPortal('voter')" class="flex-1 sm:flex-none justify-center px-3 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-500 flex items-center gap-1.5">
+          <i class="fa-solid fa-user-check"></i>
+          <span>Votar</span>
+        </button>
+        <button id="nav-secretary-btn" onclick="switchPortal('secretary')" class="flex-1 sm:flex-none justify-center px-3 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 text-slate-200 border border-slate-700 transition hover:bg-slate-700 flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved text-amber-400"></i>
+          <span>Secretaría</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notificación Toast Flotante (Sustituye alert) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none no-print"></div>
+
+  <!-- Modal Genérico de Confirmación / Censo de Prueba -->
+  <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 fade-in">
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modal-title" class="text-lg font-bold text-slate-800">Título</h3>
+        <button onclick="closeModal()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6 max-h-[75vh] overflow-y-auto text-sm text-slate-600"></div>
+      <div id="modal-footer" class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 1: PORTAL DEL VOTANTE                                         -->
+    <!-- ===================================================================== -->
+    <section id="portal-voter" class="fade-in">
+
+      <!-- VISTA 1A: LOGIN DEL VOTANTE (DNI + CLAVE ÚNICA) -->
+      <div id="voter-login-view" class="max-w-xl mx-auto">
+        <!-- Recomendación Técnica / Seguridad -->
+        <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-6 text-xs sm:text-sm text-blue-900 flex gap-3">
+          <i class="fa-solid fa-circle-info text-blue-600 text-lg mt-0.5"></i>
+          <div>
+            <p class="font-semibold mb-1">Sistema de Doble Verificación (DNI + Clave Única)</p>
+            <p class="text-blue-800/90 leading-relaxed">
+              Para garantizar el voto secreto e impedir suplantaciones con DNIs conocidos, cada afiliado recibe su <strong>Clave Única de Votación</strong>. Una vez emitido el voto, el sistema bloquea el DNI en el censo y guarda la papeleta de forma anónima y auditable.
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+          <div class="text-center mb-6">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-3">
+              <i class="fa-solid fa-lock"></i> Urna Digital Abierta
+            </span>
+            <h2 class="text-2xl font-extrabold text-slate-900">Identificación del Votante</h2>
+            <p class="text-sm text-slate-500 mt-1">Introduce tu DNI/NIE y la clave facilitada por la mesa electoral.</p>
+          </div>
+
+          <form id="voter-login-form" onsubmit="handleVoterLogin(event)" class="space-y-4">
+            <div>
+              <label for="input-dni" class="block text-sm font-semibold text-slate-700 mb-1.5">DNI o NIE</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                  <i class="fa-solid fa-id-card"></i>
+                </span>
+                <input type="text" id="input-dni" required placeholder="Ej: 12345678A" autocomplete="off"
+                  class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 uppercase font-medium text-slate-900 transition" />
+              </div>
+            </div>
+
+            <div>
+              <label for="input-pin" class="block text-sm font-semibold text-slate-700 mb-1.5">Clave Única de Votación</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                  <i class="fa-solid fa-key"></i>
+                </span>
+                <input type="text" id="input-pin" required placeholder="Ej: VOTO-101" autocomplete="off"
+                  class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 uppercase font-medium text-slate-900 transition" />
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm sm:text-base shadow-md transition flex items-center justify-center gap-2">
+              <span>Acceder a la Papeleta de Votación</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </form>
+
+          <!-- Botón de ayuda para demostración y pruebas del Secretario -->
+          <div class="mt-6 pt-5 border-t border-slate-100 text-center">
+            <button type="button" onclick="openDemoCensusModal()" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition">
+              <i class="fa-solid fa-users-viewfinder"></i>
+              <span>Censo de Prueba / Demostración (Ver DNIs y Claves)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA 1B: PAPELETA DE VOTACIÓN (PUNTOS DEL 1 AL 8) -->
+      <div id="voter-ballot-view" class="hidden space-y-6">
+        <!-- Cabecera del Votante Activo -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-lg">
+              <i class="fa-solid fa-user-check"></i>
+            </div>
+            <div>
+              <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">Afiliado Verificado</p>
+              <h2 id="active-voter-name" class="text-base sm:text-lg font-bold text-slate-900">Nombre Votante</h2>
+              <p id="active-voter-dni" class="text-xs text-slate-500">DNI: 00000000X</p>
+            </div>
+          </div>
+
+          <button onclick="logoutVoter()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 text-xs font-semibold transition flex items-center gap-1.5">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span>Cancelar y Salir</span>
+          </button>
+        </div>
+
+        <!-- Barra Sticky de Estado de Puntos (1 al 8) -->
+        <div class="bg-slate-900 text-white rounded-2xl shadow-lg p-3 sm:p-4 sticky top-[104px] sm:top-[68px] z-20 border border-slate-700">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold flex items-center gap-2">
+                <i class="fa-solid fa-list-ol text-emerald-400"></i>
+                <span>Asigna exactamente los puntos del 1 al 8</span>
+              </h3>
+              <p class="text-xs text-slate-300 mt-0.5">
+                Elige a <strong>8 candidatos</strong> y dales <strong>8, 7, 6, 5, 4, 3, 2 y 1 punto</strong> sin repetir. Los demás quedarán sin puntos.
+              </p>
+            </div>
+
+            <!-- Indicadores visuales de los puntos 8..1 -->
+            <div class="flex flex-wrap items-center gap-1.5" id="points-tracker">
+              <!-- Se rellena dinámicamente -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid Principal: Lista de Candidatos + Resumen Lateral -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Columna Izquierda: 15 Candidatos -->
+          <div class="lg:col-span-2 space-y-3" id="candidates-ballot-list">
+            <!-- Tarjetas de candidatos generadas por JS -->
+          </div>
+
+          <!-- Botón flotante móvil para ir al resumen y emitir voto -->
+          <div class="lg:hidden fixed bottom-3 left-3 right-3 z-20 no-print">
+            <button type="button" onclick="document.getElementById('ballot-summary-card').scrollIntoView({ behavior: 'smooth', block: 'center' })"
+              class="w-full py-3 px-4 rounded-2xl bg-slate-900/95 backdrop-blur text-white font-bold text-sm shadow-xl border border-slate-700 flex items-center justify-between">
+              <span class="flex items-center gap-2">
+                <i class="fa-solid fa-file-signature text-emerald-400"></i>
+                <span id="mobile-bar-text">Ver mi papeleta (0/8)</span>
+              </span>
+              <span class="text-xs bg-emerald-600 px-2.5 py-1 rounded-lg">Ir a votar ↓</span>
+            </button>
+          </div>
+
+          <!-- Columna Derecha: Resumen de Papeleta y Confirmación -->
+          <div id="ballot-summary-card" class="lg:col-span-1 pb-20 lg:pb-0">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sticky top-44">
+              <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                  <i class="fa-solid fa-file-signature text-emerald-600"></i>
+                  <span>Tu Papeleta</span>
+                </h3>
+                <button type="button" onclick="resetBallotSelections()" class="text-xs text-slate-500 hover:text-rose-600 font-medium transition">
+                  Limpiar todo
+                </button>
+              </div>
+
+              <div id="ballot-summary-list" class="my-4 space-y-2">
+                <!-- Resumen ordenado de 8 a 1 -->
+              </div>
+
+              <div id="ballot-validation-msg" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 mb-4">
+                Debes asignar los 8 valores (del 8 al 1) para poder emitir tu voto.
+              </div>
+
+              <button id="submit-vote-btn" onclick="confirmSubmitVote()" disabled
+                class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-emerald-500 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-paper-plane"></i>
+                <span>Confirmar y Emitir Voto</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA 1C: COMPROBANTE DE VOTO EMITIDO -->
+      <div id="voter-receipt-view" class="hidden max-w-xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-md border border-emerald-200 overflow-hidden">
+          <div class="bg-emerald-600 text-white p-6 text-center">
+            <div class="w-16 h-16 rounded-full bg-white/20 mx-auto flex items-center justify-center text-3xl mb-3">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <h2 class="text-2xl font-extrabold">¡Voto Registrado Correctamente!</h2>
+            <p class="text-emerald-100 text-sm mt-1">Tu papeleta se ha contabilizado en tiempo real en la urna digital.</p>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2 text-sm">
+              <div class="flex justify-between">
+                <span class="text-slate-500">Votante acreditado:</span>
+                <span id="receipt-voter" class="font-bold text-slate-800">-</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-500">Fecha y hora:</span>
+                <span id="receipt-time" class="font-medium text-slate-800">-</span>
+              </div>
+              <div class="flex justify-between items-center pt-2 border-t border-slate-200">
+                <span class="text-slate-500">Código de Auditoría:</span>
+                <span id="receipt-hash" class="font-mono text-xs font-bold bg-slate-200 text-slate-800 px-2.5 py-1 rounded-lg">-</span>
+              </div>
+            </div>
+
+            <div class="text-xs text-slate-500 bg-blue-50/70 border border-blue-100 rounded-xl p-3.5 leading-relaxed">
+              <i class="fa-solid fa-shield-halved text-blue-600 mr-1"></i>
+              <strong>Garantía de Secreto y Revisión:</strong> Tu DNI ya figura como "Votado" en el censo para evitar duplicidades. La papeleta se ha guardado de forma anónima con el código de auditoría superior para cualquier revisión de la mesa electoral.
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 pt-2">
+              <button onclick="resetToVoterLogin()" class="flex-1 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition">
+                Volver al Inicio (Otro Votante)
+              </button>
+              <button onclick="switchPortal('secretary')" class="flex-1 py-3 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-sm transition">
+                Ver Escrutinio en Secretaría
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 2: PORTAL DEL SECRETARIO / MESA ELECTORAL                     -->
+    <!-- ===================================================================== -->
+    <section id="portal-secretary" class="hidden fade-in">
+
+      <!-- VISTA 2A: LOGIN DEL SECRETARIO -->
+      <div id="secretary-login-view" class="max-w-md mx-auto">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+          <div class="text-center mb-6">
+            <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 mx-auto flex items-center justify-center text-2xl mb-3">
+              <i class="fa-solid fa-user-shield"></i>
+            </div>
+            <h2 class="text-xl font-extrabold text-slate-900">Acceso Secretaría / Mesa</h2>
+            <p class="text-sm text-slate-500 mt-1">Panel de escrutinio en vivo, auditoría y gestión electoral.</p>
+          </div>
+
+          <form onsubmit="handleSecretaryLogin(event)" class="space-y-4">
+            <div>
+              <label for="secretary-pass" class="block text-sm font-semibold text-slate-700 mb-1.5">Contraseña de Secretaría</label>
+              <input type="password" id="secretary-pass" required placeholder="Introduce la clave de acceso"
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-slate-900 transition" />
+            </div>
+
+            <button type="submit" class="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition">
+              Entrar al Panel de Escrutinio
+            </button>
+          </form>
+
+          <div class="mt-5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 text-center">
+            Clave por defecto para pruebas: <strong class="font-mono select-all">admin1234</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA 2B: DASHBOARD COMPLETO DEL SECRETARIO -->
+      <div id="secretary-dashboard-view" class="hidden space-y-6">
+
+        <!-- Cabecera y Acciones Rápidas -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span> EN VIVO
+              </span>
+              <h2 class="text-xl font-extrabold text-slate-900">Panel de Escrutinio y Auditoría</h2>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">
+              Los votos emitidos desde cualquier dispositivo móvil o PC se reflejan automáticamente aquí.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="downloadOfficialActaPDF()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-pdf"></i>
+              <span>Descargar Acta en PDF</span>
+            </button>
+            <button onclick="openActaPreviewModal()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-eye text-slate-600"></i>
+              <span>Vista Previa / Imprimir Acta</span>
+            </button>
+            <button onclick="exportResultsCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-csv"></i>
+              <span>Exportar Resultados (CSV)</span>
+            </button>
+            <button onclick="exportAuditCSV()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+              <i class="fa-solid fa-magnifying-glass-chart"></i>
+              <span>Auditoría CSV</span>
+            </button>
+            <button onclick="logoutSecretary()" class="px-3 py-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold transition" title="Cerrar sesión">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tarjetas de KPIs en Tiempo Real -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider">Votos Emitidos</span>
+              <i class="fa-solid fa-box-archive text-emerald-600"></i>
+            </div>
+            <p id="kpi-votes-cast" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</p>
+            <p class="text-xs text-slate-500 mt-1">Papeletas válidas en urna</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider">Censo Total</span>
+              <i class="fa-solid fa-users text-blue-600"></i>
+            </div>
+            <p id="kpi-total-voters" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</p>
+            <p class="text-xs text-slate-500 mt-1">Afiliados con derecho a voto</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider">Participación</span>
+              <i class="fa-solid fa-chart-pie text-amber-500"></i>
+            </div>
+            <p id="kpi-turnout" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0%</p>
+            <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2">
+              <div id="kpi-turnout-bar" class="bg-amber-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider">Puntos Repartidos</span>
+              <i class="fa-solid fa-star text-purple-600"></i>
+            </div>
+            <p id="kpi-total-points" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</p>
+            <p class="text-xs text-slate-500 mt-1">36 pts por papeleta emitida</p>
+          </div>
+        </div>
+
+        <!-- Pestañas de Navegación del Secretario -->
+        <div class="border-b border-slate-200 flex overflow-x-auto gap-2 no-print">
+          <button onclick="switchSecretaryTab('ranking')" id="tab-btn-ranking" class="px-4 py-2.5 text-sm font-bold border-b-2 border-slate-900 text-slate-900 whitespace-nowrap flex items-center gap-2">
+            <i class="fa-solid fa-trophy text-amber-500"></i>
+            <span>Clasificación General</span>
+          </button>
+          <button onclick="switchSecretaryTab('audit')" id="tab-btn-audit" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2">
+            <i class="fa-solid fa-clipboard-check text-emerald-600"></i>
+            <span>Revisión y Auditoría de Papeletas</span>
+          </button>
+          <button onclick="switchSecretaryTab('census')" id="tab-btn-census" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2">
+            <i class="fa-solid fa-address-book text-blue-600"></i>
+            <span>Control de Censo (Quién votó)</span>
+          </button>
+          <button onclick="switchSecretaryTab('manage')" id="tab-btn-manage" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-slate-600"></i>
+            <span>Candidatos y Administración</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: CLASIFICACIÓN GENERAL (ZONA IMPRIMIBLE COMO ACTA) -->
+        <div id="sec-tab-ranking" class="space-y-4">
+          <div id="print-area" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/70">
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-900">Acta de Resultados Provisionales / Definitivos</h3>
+                <p id="acta-timestamp" class="text-xs text-slate-500">Actualizado en tiempo real</p>
+              </div>
+              <span class="text-xs font-medium text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
+                Criterio de desempate: Mayor nº de máximas puntuaciones (8s, 7s, 6s...)
+              </span>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100/80 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                    <th class="py-3.5 px-4 font-bold w-14 text-center">Pos.</th>
+                    <th class="py-3.5 px-4 font-bold">Candidato/a</th>
+                    <th class="py-3.5 px-4 font-bold text-right">Puntos Totales</th>
+                    <th class="py-3.5 px-4 font-bold text-center">Votos</th>
+                    <th class="py-3.5 px-4 font-bold hidden md:table-cell">Desglose (8pts → 1pt)</th>
+                    <th class="py-3.5 px-4 font-bold w-36 hidden sm:table-cell">Proporción</th>
+                  </tr>
+                </thead>
+                <tbody id="ranking-table-body" class="divide-y divide-slate-100 text-sm">
+                  <!-- Filas generadas dinámicamente -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: REVISIÓN Y AUDITORÍA DE PAPELETAS -->
+        <div id="sec-tab-audit" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Registro Histórico e Inmutable de Papeletas</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  Cada fila representa una papeleta emitida. Por ley de voto secreto no muestra el DNI, pero permite verificar cada puntuación en caso de impugnación o revisión.
+                </p>
+              </div>
+              <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-search absolute left-3 top-3 text-slate-400 text-xs"></i>
+                <input type="text" id="audit-search-input" oninput="renderAuditLog()" placeholder="Buscar por código o candidato..."
+                  class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+
+            <div id="audit-ballots-list" class="space-y-3">
+              <!-- Papeletas individuales renderizadas por JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: CONTROL DEL CENSO -->
+        <div id="sec-tab-census" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Estado del Censo Electoral</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Control de asistencia y claves únicas asignadas a cada afiliado.</p>
+              </div>
+              <button onclick="openAddVoterModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition flex items-center gap-1.5 self-start sm:self-auto">
+                <i class="fa-solid fa-user-plus"></i>
+                <span>Añadir Afiliado al Censo</span>
+              </button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                    <th class="py-3 px-4 font-bold">DNI / NIE</th>
+                    <th class="py-3 px-4 font-bold">Nombre y Apellidos</th>
+                    <th class="py-3 px-4 font-bold">Clave Única</th>
+                    <th class="py-3 px-4 font-bold">Estado</th>
+                    <th class="py-3 px-4 font-bold">Hora de Voto</th>
+                  </tr>
+                </thead>
+                <tbody id="census-table-body" class="divide-y divide-slate-100">
+                  <!-- Censo generado por JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: GESTIÓN DE CANDIDATOS Y REINICIO DE PRUEBAS -->
+        <div id="sec-tab-manage" class="hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Formulario añadir candidato -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 h-fit">
+              <h3 class="text-base font-bold text-slate-900 mb-3">Añadir Nuevo Candidato/a</h3>
+              <form onsubmit="handleAddCandidate(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre y Apellidos</label>
+                  <input type="text" id="new-cand-name" required placeholder="Ej: Fernando Alonso Gil"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Sección / Área Sindical</label>
+                  <input type="text" id="new-cand-role" required placeholder="Ej: Prevención y Salud Laboral"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition">
+                  Añadir a la Lista
+                </button>
+              </form>
+
+              <div class="mt-6 pt-5 border-t border-slate-200">
+                <h4 class="text-xs font-bold text-rose-700 uppercase tracking-wider mb-2">Zona de Pruebas / Mantenimiento</h4>
+                <p class="text-xs text-slate-500 mb-3">
+                  Si has realizado votos de prueba, puedes vaciar la urna y restablecer el estado de los votantes del censo.
+                </p>
+                <button onclick="confirmResetElection()" class="w-full py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-rotate-left"></i>
+                  <span>Reiniciar Urna y Votos de Prueba</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Lista editable de candidatos actuales -->
+            <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-slate-900">Candidaturas Presentadas (<span id="manage-cand-count">0</span>)</h3>
+              </div>
+              <div id="manage-candidates-list" class="divide-y divide-slate-100">
+                <!-- Lista de candidatos con opción de eliminar -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Pie de página -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500 no-print">
+    Sistema Electrónico de Primarias Sindicales &bull; Registro sincronizado en tiempo real y auditoría verificable
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA DE APLICACIÓN + FIREBASE FIRESTORE                             -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, collection, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+    // Configuración global proporcionada por el entorno
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'sindicato-primarias-default';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    // Estado global de la aplicación
+    let db = null;
+    let auth = null;
+    let functions = null;
+    let currentUser = null;
+    let useMemoryFallback = false;
+
+    let candidates = [];
+    let voters = [];
+    let ballots = [];
+
+    let activeVoter = null;
+    let currentSelections = {}; // { candidateId: points (1..8) }
+    let isSecretaryAuthenticated = false;
+    const SECRETARY_PASSWORD = "admin1234";
+
+    // 15 Candidatos inventados en español precargados
+    const INITIAL_CANDIDATES = [
+      { id: "cand_01", name: "María Carmen Navarro Ruiz", role: "Acción Sindical y Negociación Colectiva", order: 1 },
+      { id: "cand_02", name: "Javier Morales Ortega", role: "Salud Laboral y Prevención de Riesgos", order: 2 },
+      { id: "cand_03", name: "Elena Domínguez Castro", role: "Igualdad, Conciliación y Diversidad", order: 3 },
+      { id: "cand_04", name: "Alejandro Serrano Gil", role: "Organización y Finanzas", order: 4 },
+      { id: "cand_05", name: "Lucía Vázquez Romero", role: "Asesoría Jurídica y Defensa del Afiliado", order: 5 },
+      { id: "cand_06", name: "Carlos Mendoza Herrera", role: "Formación Continua y Desarrollo Profesional", order: 6 },
+      { id: "cand_07", name: "Sofía Iglesias Torres", role: "Comunicación, Prensa y Redes", order: 7 },
+      { id: "cand_08", name: "Daniel Blanco Molina", role: "Sector Servicios y Atención al Público", order: 8 },
+      { id: "cand_09", name: "Paula Garrido Flores", role: "Juventud y Nuevas Incorporaciones", order: 9 },
+      { id: "cand_10", name: "Pablo Cortés Jiménez", role: "Relaciones Institucionales y Convenios", order: 10 },
+      { id: "cand_11", name: "Alba Ramos Delgado", role: "Política Social y Derechos Laborales", order: 11 },
+      { id: "cand_12", name: "Sergio Ortiz Peña", role: "Comité de Empresa - Turno Mañana", order: 12 },
+      { id: "cand_13", name: "Marta Rubio Cabrera", role: "Comité de Empresa - Turno Tarde/Noche", order: 13 },
+      { id: "cand_14", name: "Hugo Lozano Méndez", role: "Transición Digital y Teletrabajo", order: 14 },
+      { id: "cand_15", name: "Irene Soto Vargas", role: "Atención Territorial y Delegaciones", order: 15 }
+    ];
+
+    // Censo inicial de prueba (con DNI + Clave Única de Votación)
+    const INITIAL_VOTERS = [
+      { dni: "12345678A", name: "Antonio García Pérez", pin: "VOTO-101", hasVoted: false, votedAt: null },
+      { dni: "23456789B", name: "Laura Martínez Sánchez", pin: "VOTO-102", hasVoted: false, votedAt: null },
+      { dni: "34567890C", name: "Manuel Fernández López", pin: "VOTO-103", hasVoted: false, votedAt: null },
+      { dni: "45678901D", name: "Ana Isabel Gómez Díaz", pin: "VOTO-104", hasVoted: false, votedAt: null },
+      { dni: "56789012E", name: "José Luis Rodríguez Álvarez", pin: "VOTO-105", hasVoted: false, votedAt: null },
+      { dni: "67890123F", name: "Cristina Moreno Muñoz", pin: "VOTO-106", hasVoted: false, votedAt: null },
+      { dni: "78901234G", name: "David Jiménez Romero", pin: "VOTO-107", hasVoted: false, votedAt: null },
+      { dni: "89012345H", name: "Beatriz Alonso Gutiérrez", pin: "VOTO-108", hasVoted: false, votedAt: null },
+      { dni: "90123456J", name: "Francisco Navarro Torres", pin: "VOTO-109", hasVoted: false, votedAt: null },
+      { dni: "11223344K", name: "Silvia Domínguez Ruiz", pin: "VOTO-110", hasVoted: false, votedAt: null },
+      { dni: "22334455L", name: "Raúl Vázquez Serrano", pin: "VOTO-111", hasVoted: false, votedAt: null },
+      { dni: "33445566M", name: "Nuria Castro Morales", pin: "VOTO-112", hasVoted: false, votedAt: null }
+    ];
+
+    // =========================================================================
+    // INICIALIZACIÓN DE FIREBASE Y LISTENERS EN TIEMPO REAL
+    // =========================================================================
+    async function initApp() {
+      try {
+        if (!firebaseConfig) {
+          throw new Error("Configuración de Firebase no detectada, activando modo local.");
+        }
+
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        functions = getFunctions(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        currentUser = auth.currentUser;
+        if (!currentUser) {
+          throw new Error("No se pudo autenticar el usuario.");
+        }
+
+        updateConnectionStatus(true, "Sincronizado en tiempo real (Firestore)");
+        await seedInitialDataIfEmpty();
+        setupRealtimeListeners();
+
+      } catch (err) {
+        console.warn("Usando respaldo en memoria:", err);
+        useMemoryFallback = true;
+        candidates = JSON.parse(JSON.stringify(INITIAL_CANDIDATES));
+        voters = JSON.parse(JSON.stringify(INITIAL_VOTERS));
+        ballots = [];
+        updateConnectionStatus(true, "Modo Demostración Activo");
+        refreshAllViews();
+      }
+    }
+
+    function updateConnectionStatus(connected, text) {
+      const dot = document.getElementById("connection-dot");
+      const label = document.getElementById("connection-text");
+      dot.className = connected
+        ? "w-2 h-2 rounded-full bg-emerald-400 inline-block"
+        : "w-2 h-2 rounded-full bg-rose-500 inline-block";
+      label.textContent = text;
+    }
+
+    // Precarga automática si la base de datos está vacía
+    async function seedInitialDataIfEmpty() {
+      if (!db || !currentUser) return;
+
+      const candCol = collection(db, 'artifacts', appId, 'public', 'data', 'candidates');
+      const candSnap = await getDocs(candCol);
+      if (candSnap.empty) {
+        const batch = writeBatch(db);
+        INITIAL_CANDIDATES.forEach(c => {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'candidates', c.id);
+          batch.set(ref, c);
+        });
+        await batch.commit();
+      }
+
+      const votersCol = collection(db, 'artifacts', appId, 'public', 'data', 'voters');
+      const votersSnap = await getDocs(votersCol);
+      if (votersSnap.empty) {
+        const batch = writeBatch(db);
+        INITIAL_VOTERS.forEach(v => {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'voters', v.dni);
+          batch.set(ref, v);
+        });
+        await batch.commit();
+      }
+    }
+
+    // Listeners en tiempo real
+    function setupRealtimeListeners() {
+      if (!db || !currentUser) return;
+
+      const candCol = collection(db, 'artifacts', appId, 'public', 'data', 'candidates');
+      onSnapshot(candCol, (snapshot) => {
+        candidates = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        candidates.sort((a, b) => (a.order || 999) - (b.order || 999));
+        refreshAllViews();
+      }, (error) => {
+        console.error("Error leyendo candidatos:", error);
+        showToast("Error de sincronización en lista de candidatos", "error");
+      });
+
+      const votersCol = collection(db, 'artifacts', appId, 'public', 'data', 'voters');
+      onSnapshot(votersCol, (snapshot) => {
+        voters = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        voters.sort((a, b) => a.name.localeCompare(b.name));
+        refreshAllViews();
+      }, (error) => {
+        console.error("Error leyendo censo:", error);
+      });
+
+      const ballotsCol = collection(db, 'artifacts', appId, 'public', 'data', 'ballots');
+      onSnapshot(ballotsCol, (snapshot) => {
+        ballots = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        ballots.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+        refreshAllViews();
+      }, (error) => {
+        console.error("Error leyendo papeletas:", error);
+      });
+    }
+
+    function refreshAllViews() {
+      if (activeVoter) {
+        renderBallotCandidates();
+        updatePointsTracker();
+      }
+      if (isSecretaryAuthenticated) {
+        renderSecretaryDashboard();
+      }
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN ENTRE PORTALES Y PESTAÑAS
+    // =========================================================================
+    window.switchPortal = function(portal) {
+      const voterSec = document.getElementById("portal-voter");
+      const secSec = document.getElementById("portal-secretary");
+      const btnVoter = document.getElementById("nav-voter-btn");
+      const btnSec = document.getElementById("nav-secretary-btn");
+
+      if (portal === "voter") {
+        voterSec.classList.remove("hidden");
+        secSec.classList.add("hidden");
+        btnVoter.className = "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-500 flex items-center gap-2";
+        btnSec.className = "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 text-slate-200 border border-slate-700 transition hover:bg-slate-700 flex items-center gap-2";
+      } else {
+        voterSec.classList.add("hidden");
+        secSec.classList.remove("hidden");
+        btnSec.className = "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-500 text-slate-950 shadow-sm transition hover:bg-amber-400 flex items-center gap-2";
+        btnVoter.className = "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 text-slate-200 border border-slate-700 transition hover:bg-slate-700 flex items-center gap-2";
+        if (isSecretaryAuthenticated) {
+          renderSecretaryDashboard();
+        }
+      }
+    };
+
+    window.switchSecretaryTab = function(tabName) {
+      const tabs = ["ranking", "audit", "census", "manage"];
+      tabs.forEach(t => {
+        const panel = document.getElementById(`sec-tab-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          panel.classList.remove("hidden");
+          btn.className = "px-4 py-2.5 text-sm font-bold border-b-2 border-slate-900 text-slate-900 whitespace-nowrap flex items-center gap-2";
+        } else {
+          panel.classList.add("hidden");
+          btn.className = "px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap flex items-center gap-2";
+        }
+      });
+    };
+
+    // =========================================================================
+    // LÓGICA DEL PORTAL VOTANTE (LOGIN + PAPELETA 1 AL 8 + EMISIÓN)
+    // =========================================================================
+    window.handleVoterLogin = function(e) {
+      e.preventDefault();
+      const rawDni = document.getElementById("input-dni").value.trim().toUpperCase().replace(/[\s-]/g, "");
+      const rawPin = document.getElementById("input-pin").value.trim().toUpperCase();
+
+      const foundVoter = voters.find(v => v.dni.toUpperCase() === rawDni);
+
+      if (!foundVoter) {
+        showToast("El DNI/NIE introducido no figura en el censo electoral.", "error");
+        return;
+      }
+
+      if (foundVoter.pin.toUpperCase() !== rawPin) {
+        showToast("La Clave Única de Votación es incorrecta.", "error");
+        return;
+      }
+
+      if (foundVoter.hasVoted) {
+        showToast(`Este DNI (${foundVoter.dni}) ya ejerció su derecho a voto el ${foundVoter.votedAt || 'día de hoy'}.`, "warning");
+        return;
+      }
+
+      activeVoter = foundVoter;
+      currentSelections = {};
+      document.getElementById("active-voter-name").textContent = activeVoter.name;
+      document.getElementById("active-voter-dni").textContent = `DNI/NIE: ${activeVoter.dni}`;
+
+      document.getElementById("voter-login-view").classList.add("hidden");
+      document.getElementById("voter-receipt-view").classList.add("hidden");
+      document.getElementById("voter-ballot-view").classList.remove("hidden");
+
+      renderBallotCandidates();
+      updatePointsTracker();
+      showToast(`Bienvenido/a, ${activeVoter.name}. Selecciona tus 8 candidatos.`, "success");
+    };
+
+    window.logoutVoter = function() {
+      activeVoter = null;
+      currentSelections = {};
+      document.getElementById("voter-ballot-view").classList.add("hidden");
+      document.getElementById("voter-login-view").classList.remove("hidden");
+    };
+
+    window.resetToVoterLogin = function() {
+      activeVoter = null;
+      currentSelections = {};
+      document.getElementById("input-dni").value = "";
+      document.getElementById("input-pin").value = "";
+      document.getElementById("voter-receipt-view").classList.add("hidden");
+      document.getElementById("voter-login-view").classList.remove("hidden");
+    };
+
+    // Modal de Censo de Prueba para demostraciones del Secretario
+    window.openDemoCensusModal = function() {
+      const rows = voters.map(v => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="py-2 px-3 font-mono font-semibold text-slate-800">${v.dni}</td>
+          <td class="py-2 px-3 text-slate-700">${v.name}</td>
+          <td class="py-2 px-3 font-mono text-xs font-bold text-emerald-700">${v.pin}</td>
+          <td class="py-2 px-3">
+            ${v.hasVoted
+              ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">Ya votó</span>'
+              : `<button type="button" onclick="autofillVoter('${v.dni}', '${v.pin}')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-emerald-600 transition">Usar para probar</button>`
+            }
+          </td>
+        </tr>
+      `).join("");
+
+      openModal(
+        "Censo de Demostración (DNIs y Claves de Prueba)",
+        `
+          <p class="text-xs text-slate-500 mb-3">Haz clic en <strong>"Usar para probar"</strong> en cualquier afiliado pendiente para autocompletar su DNI y clave en el formulario.</p>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-100 text-slate-600 uppercase">
+                <tr>
+                  <th class="py-2 px-3">DNI</th>
+                  <th class="py-2 px-3">Afiliado/a</th>
+                  <th class="py-2 px-3">Clave</th>
+                  <th class="py-2 px-3">Acción</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cerrar</button>`
+      );
+    };
+
+    window.autofillVoter = function(dni, pin) {
+      document.getElementById("input-dni").value = dni;
+      document.getElementById("input-pin").value = pin;
+      closeModal();
+      showToast(`Datos cargados para ${dni}. Pulsa "Acceder a la Papeleta".`, "info");
+    };
+
+    // Renderizar la lista de 15 candidatos con selector de puntos (1 al 8)
+    function renderBallotCandidates() {
+      const container = document.getElementById("candidates-ballot-list");
+      const usedPointsMap = {};
+      Object.entries(currentSelections).forEach(([cId, pts]) => {
+        if (pts > 0) usedPointsMap[pts] = cId;
+      });
+
+      container.innerHTML = candidates.map((cand, index) => {
+        const assignedPts = currentSelections[cand.id] || 0;
+        const isSelected = assignedPts > 0;
+
+        const pointButtons = [8, 7, 6, 5, 4, 3, 2, 1].map(pt => {
+          const isThisPointActive = assignedPts === pt;
+          const isTakenByOther = usedPointsMap[pt] && usedPointsMap[pt] !== cand.id;
+
+          let btnClass = "w-10 h-10 sm:w-9 sm:h-9 rounded-xl sm:rounded-lg text-sm font-bold transition flex items-center justify-center border active:scale-95 ";
+          if (isThisPointActive) {
+            btnClass += "bg-emerald-600 text-white border-emerald-600 shadow-sm scale-105";
+          } else if (isTakenByOther) {
+            btnClass += "bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed";
+          } else {
+            btnClass += "bg-white text-slate-700 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50";
+          }
+
+          return `
+            <button type="button"
+              onclick="toggleCandidatePoints('${cand.id}', ${pt})"
+              ${isTakenByOther ? "disabled" : ""}
+              title="${isTakenByOther ? 'Puntuación ya asignada a otro candidato' : `Asignar ${pt} punto(s)`}"
+              class="${btnClass}">
+              ${pt}
+            </button>
+          `;
+        }).join("");
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border transition-all ${isSelected ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-sm' : 'border-slate-200 hover:border-slate-300'}">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl ${isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'} font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                  ${isSelected ? `${assignedPts}p` : `#${index + 1}`}
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm sm:text-base leading-snug">${cand.name}</h4>
+                  <p class="text-xs text-slate-500 mt-0.5">${cand.role}</p>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:items-end gap-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                <span class="text-[11px] font-semibold uppercase tracking-wider ${isSelected ? 'text-emerald-700' : 'text-slate-400'}">
+                  ${isSelected ? `Asignado: ${assignedPts} punto${assignedPts > 1 ? 's' : ''}` : 'Elige puntuación:'}
+                </span>
+                <div class="grid grid-cols-4 sm:flex sm:items-center gap-2 sm:gap-1">
+                  ${pointButtons}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Asignar o desmarcar puntos a un candidato
+    window.toggleCandidatePoints = function(candidateId, points) {
+      if (currentSelections[candidateId] === points) {
+        delete currentSelections[candidateId];
+      } else {
+        Object.keys(currentSelections).forEach(key => {
+          if (currentSelections[key] === points) {
+            delete currentSelections[key];
+          }
+        });
+        currentSelections[candidateId] = points;
+      }
+      renderBallotCandidates();
+      updatePointsTracker();
+    };
+
+    window.resetBallotSelections = function() {
+      currentSelections = {};
+      renderBallotCandidates();
+      updatePointsTracker();
+    };
+
+    // Actualiza la barra superior de puntos (8 al 1) y el resumen lateral
+    function updatePointsTracker() {
+      const trackerEl = document.getElementById("points-tracker");
+      const summaryEl = document.getElementById("ballot-summary-list");
+      const validationEl = document.getElementById("ballot-validation-msg");
+      const submitBtn = document.getElementById("submit-vote-btn");
+
+      const pointToCandidate = {};
+      Object.entries(currentSelections).forEach(([cId, pts]) => {
+        const cand = candidates.find(c => c.id === cId);
+        if (cand) pointToCandidate[pts] = cand;
+      });
+
+      let assignedCount = 0;
+      trackerEl.innerHTML = [8, 7, 6, 5, 4, 3, 2, 1].map(pt => {
+        const hasPt = Boolean(pointToCandidate[pt]);
+        if (hasPt) assignedCount++;
+        return `
+          <span class="px-2.5 py-1 rounded-lg text-xs font-bold border ${
+            hasPt
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }">
+            ${pt} pt${pt > 1 ? 's' : ''} ${hasPt ? '✓' : ''}
+          </span>
+        `;
+      }).join("");
+
+      summaryEl.innerHTML = [8, 7, 6, 5, 4, 3, 2, 1].map(pt => {
+        const cand = pointToCandidate[pt];
+        return `
+          <div class="flex items-center justify-between text-xs p-2 rounded-xl border ${
+            cand ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-dashed border-slate-200'
+          }">
+            <span class="font-extrabold px-2 py-0.5 rounded-md ${
+              cand ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-500'
+            }">${pt} pts</span>
+            <span class="flex-1 ml-2.5 truncate ${cand ? 'font-semibold text-slate-800' : 'text-slate-400 italic'}">
+              ${cand ? cand.name : 'Pendiente de asignar...'}
+            </span>
+            ${cand ? `<button onclick="toggleCandidatePoints('${cand.id}', ${pt})" class="text-slate-400 hover:text-rose-600 ml-1" title="Quitar"><i class="fa-solid fa-xmark"></i></button>` : ''}
+          </div>
+        `;
+      }).join("");
+
+      const mobileBarText = document.getElementById("mobile-bar-text");
+      if (mobileBarText) {
+        mobileBarText.textContent = assignedCount === 8
+          ? "Papeleta completa (8/8) — Lista para emitir"
+          : `Ver mi papeleta (${assignedCount}/8)`;
+      }
+
+      if (assignedCount === 8) {
+        validationEl.className = "p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 mb-4 font-medium";
+        validationEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Papeleta completa (36 puntos asignados). Lista para enviar.`;
+        submitBtn.disabled = false;
+      } else {
+        const missing = 8 - assignedCount;
+        validationEl.className = "p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 mb-4";
+        validationEl.innerHTML = `Faltan <strong>${missing}</strong> puntuaciones por asignar para completar tu voto.`;
+        submitBtn.disabled = true;
+      }
+    }
+
+    // Confirmación modal antes de registrar el voto definitivo
+    window.confirmSubmitVote = function() {
+      const entries = Object.entries(currentSelections)
+        .map(([cId, pts]) => ({ cand: candidates.find(c => c.id === cId), pts }))
+        .sort((a, b) => b.pts - a.pts);
+
+      if (entries.length !== 8) return;
+
+      const listHtml = entries.map(item => `
+        <li class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+          <span class="font-medium text-slate-800">${item.cand.name}</span>
+          <span class="font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg">${item.pts} pts</span>
+        </li>
+      `).join("");
+
+      openModal(
+        "Confirmar Emisión de Voto",
+        `
+          <p class="text-slate-600 mb-3">Vas a emitir tu voto definitivo como <strong>${activeVoter.name}</strong> (${activeVoter.dni}). Una vez confirmado, no podrás modificarlo ni volver a votar.</p>
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <p class="text-xs font-bold uppercase text-slate-500 mb-2">Resumen de tu papeleta:</p>
+            <ul class="text-xs">${listHtml}</ul>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-100">Revisar</button>
+          <button onclick="executeVoteSubmission()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm">Confirmar Voto Definitivo</button>
+        `
+      );
+    };
+
+    // Guardar papeleta anónima y marcar votante como "Votado"
+    window.executeVoteSubmission = async function() {
+      closeModal();
+      if (!activeVoter) return;
+
+      const now = new Date();
+      const formattedTime = now.toLocaleString("es-ES", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
+
+      const randomHex = Math.random().toString(36).substring(2, 7).toUpperCase();
+      const auditCode = `PAP-${now.getTime().toString().slice(-5)}-${randomHex}`;
+
+      const allocations = Object.entries(currentSelections)
+        .map(([candidateId, points]) => {
+          const cand = candidates.find(c => c.id === candidateId);
+          return {
+            candidateId,
+            candidateName: cand ? cand.name : "Desconocido",
+            points: Number(points)
+          };
+        })
+        .sort((a, b) => b.points - a.points);
+
+      const ballotPayload = {
+        auditCode,
+        timestamp: formattedTime,
+        timestampMs: now.getTime(),
+        allocations
+      };
+
+      try {
+        if (!useMemoryFallback && functions) {
+          const submitVoteFn = httpsCallable(functions, "submitVote");
+          const result = await submitVoteFn({
+            appId,
+            dni: activeVoter.dni,
+            pin: activeVoter.pin,
+            allocations
+          });
+          if (result?.data?.auditCode) {
+            ballotPayload.auditCode = result.data.auditCode;
+          }
+        } else {
+          const vIdx = voters.findIndex(v => v.dni === activeVoter.dni);
+          if (vIdx !== -1) {
+            voters[vIdx].hasVoted = true;
+            voters[vIdx].votedAt = formattedTime;
+          }
+          ballots.unshift({ id: auditCode, ...ballotPayload });
+        }
+
+        document.getElementById("receipt-voter").textContent = `${activeVoter.name} (${activeVoter.dni})`;
+        document.getElementById("receipt-time").textContent = formattedTime;
+        document.getElementById("receipt-hash").textContent = ballotPayload.auditCode;
+
+        document.getElementById("voter-ballot-view").classList.add("hidden");
+        document.getElementById("voter-receipt-view").classList.remove("hidden");
+        activeVoter = null;
+        currentSelections = {};
+
+        showToast("¡Voto emitido y registrado con éxito!", "success");
+      } catch (error) {
+        console.error("Error al emitir voto:", error);
+        showToast("Hubo un problema al guardar el voto. Inténtalo de nuevo.", "error");
+      }
+    };
+
+    // =========================================================================
+    // LÓGICA DEL SECRETARIO: ESCRUTINIO EN VIVO, AUDITORÍA Y GESTIÓN
+    // =========================================================================
+    window.handleSecretaryLogin = function(e) {
+      e.preventDefault();
+      const pass = document.getElementById("secretary-pass").value;
+      if (pass === SECRETARY_PASSWORD) {
+        isSecretaryAuthenticated = true;
+        document.getElementById("secretary-login-view").classList.add("hidden");
+        document.getElementById("secretary-dashboard-view").classList.remove("hidden");
+        renderSecretaryDashboard();
+        showToast("Acceso autorizado al Panel de Secretaría.", "success");
+      } else {
+        showToast("Contraseña de Secretaría incorrecta.", "error");
+      }
+    };
+
+    window.logoutSecretary = function() {
+      isSecretaryAuthenticated = false;
+      document.getElementById("secretary-pass").value = "";
+      document.getElementById("secretary-dashboard-view").classList.add("hidden");
+      document.getElementById("secretary-login-view").classList.remove("hidden");
+    };
+
+    // Cálculo centralizado de resultados y desempates
+    function computeElectionResults() {
+      const statsMap = {};
+      candidates.forEach(c => {
+        statsMap[c.id] = {
+          id: c.id,
+          name: c.name,
+          role: c.role,
+          totalPoints: 0,
+          ballotAppearances: 0,
+          breakdown: { 8: 0, 7: 0, 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }
+        };
+      });
+
+      ballots.forEach(b => {
+        (b.allocations || []).forEach(alloc => {
+          if (!statsMap[alloc.candidateId]) {
+            statsMap[alloc.candidateId] = {
+              id: alloc.candidateId,
+              name: alloc.candidateName,
+              role: "Candidatura registrada",
+              totalPoints: 0,
+              ballotAppearances: 0,
+              breakdown: { 8: 0, 7: 0, 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }
+            };
+          }
+          const pts = Number(alloc.points);
+          statsMap[alloc.candidateId].totalPoints += pts;
+          statsMap[alloc.candidateId].ballotAppearances += 1;
+          if (statsMap[alloc.candidateId].breakdown[pts] !== undefined) {
+            statsMap[alloc.candidateId].breakdown[pts] += 1;
+          }
+        });
+      });
+
+      const ranked = Object.values(statsMap).sort((a, b) => {
+        if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+        for (let p = 8; p >= 1; p--) {
+          if (b.breakdown[p] !== a.breakdown[p]) return b.breakdown[p] - a.breakdown[p];
+        }
+        return a.name.localeCompare(b.name);
+      });
+
+      return ranked;
+    }
+
+    function renderSecretaryDashboard() {
+      const totalVoters = voters.length;
+      const votesCast = ballots.length;
+      const turnoutPct = totalVoters > 0 ? ((votesCast / totalVoters) * 100).toFixed(1) : "0.0";
+      const totalPoints = votesCast * 36;
+
+      document.getElementById("kpi-votes-cast").textContent = votesCast;
+      document.getElementById("kpi-total-voters").textContent = totalVoters;
+      document.getElementById("kpi-turnout").textContent = `${turnoutPct}%`;
+      document.getElementById("kpi-turnout-bar").style.width = `${Math.min(100, Number(turnoutPct))}%`;
+      document.getElementById("kpi-total-points").textContent = totalPoints;
+
+      document.getElementById("acta-timestamp").textContent =
+        `Escrutinio actualizado a las ${new Date().toLocaleTimeString("es-ES")} • ${votesCast} de ${totalVoters} afiliados han votado (${turnoutPct}%)`;
+
+      renderRankingTable();
+      renderAuditLog();
+      renderCensusTable();
+      renderManageCandidates();
+    }
+
+    function renderRankingTable() {
+      const ranked = computeElectionResults();
+      const tbody = document.getElementById("ranking-table-body");
+      const maxPoints = ranked.length > 0 && ranked[0].totalPoints > 0 ? ranked[0].totalPoints : 1;
+
+      tbody.innerHTML = ranked.map((item, idx) => {
+        const pos = idx + 1;
+        const isElected = pos <= 8;
+        const pct = Math.round((item.totalPoints / maxPoints) * 100);
+
+        let badgeClass = "bg-slate-100 text-slate-700";
+        if (pos === 1 && item.totalPoints > 0) badgeClass = "bg-amber-400 text-slate-950 shadow-sm";
+        else if (pos === 2 && item.totalPoints > 0) badgeClass = "bg-slate-300 text-slate-900";
+        else if (pos === 3 && item.totalPoints > 0) badgeClass = "bg-amber-700/20 text-amber-900";
+        else if (isElected && item.totalPoints > 0) badgeClass = "bg-emerald-100 text-emerald-800";
+
+        const breakdownChips = [8, 7, 6, 5, 4, 3, 2, 1].map(p => `
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] ${
+            item.breakdown[p] > 0 ? 'bg-slate-800 text-white font-semibold' : 'bg-slate-100 text-slate-400'
+          }" title="${item.breakdown[p]} papeletas con ${p} puntos">
+            ${p}p:${item.breakdown[p]}
+          </span>
+        `).join(" ");
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition ${isElected ? 'bg-emerald-50/20' : ''}">
+            <td class="py-3.5 px-4 text-center">
+              <span class="w-7 h-7 rounded-lg inline-flex items-center justify-center font-extrabold text-xs ${badgeClass}">
+                ${pos}
+              </span>
+            </td>
+            <td class="py-3.5 px-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-slate-900">${item.name}</span>
+                ${isElected
+                  ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase">Lista Electa (Top 8)</span>'
+                  : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 uppercase">Suplente</span>'
+                }
+              </div>
+              <div class="text-xs text-slate-500 mt-0.5">${item.role}</div>
+            </td>
+            <td class="py-3.5 px-4 text-right">
+              <span class="text-base font-extrabold text-emerald-700">${item.totalPoints}</span>
+              <span class="text-xs text-slate-400">pts</span>
+            </td>
+            <td class="py-3.5 px-4 text-center font-semibold text-slate-700">
+              ${item.ballotAppearances}
+            </td>
+            <td class="py-3.5 px-4 hidden md:table-cell">
+              <div class="flex flex-wrap gap-1">${breakdownChips}</div>
+            </td>
+            <td class="py-3.5 px-4 hidden sm:table-cell">
+              <div class="w-full bg-slate-100 rounded-full h-2">
+                <div class="bg-emerald-600 h-2 rounded-full transition-all duration-500" style="width: ${item.totalPoints > 0 ? pct : 0}%"></div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Renderizar Registro de Revisión / Auditoría de cada papeleta
+    window.renderAuditLog = function() {
+      const container = document.getElementById("audit-ballots-list");
+      const query = (document.getElementById("audit-search-input")?.value || "").trim().toLowerCase();
+
+      const filtered = ballots.filter(b => {
+        if (!query) return true;
+        const matchCode = (b.auditCode || "").toLowerCase().includes(query);
+        const matchCand = (b.allocations || []).some(a => a.candidateName.toLowerCase().includes(query));
+        return matchCode || matchCand;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-500 text-sm">
+            No hay papeletas registradas que coincidan con el filtro.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map((b, idx) => {
+        const chips = (b.allocations || []).map(a => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs">
+            <strong class="text-emerald-700">${a.points} pts</strong>
+            <span class="text-slate-700 font-medium">${a.candidateName}</span>
+          </span>
+        `).join("");
+
+        return `
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/40 hover:bg-white transition">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200/70">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-md bg-slate-900 text-white font-mono text-xs font-bold">${b.auditCode || `PAPELETA-${idx + 1}`}</span>
+                <span class="text-xs text-slate-500"><i class="fa-regular fa-clock mr-1"></i>${b.timestamp || 'Sin fecha'}</span>
+              </div>
+              <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                Papeleta Verificada (36 pts)
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${chips}
+            </div>
+          </div>
+        `;
+      }).join("");
+    };
+
+    function renderCensusTable() {
+      const tbody = document.getElementById("census-table-body");
+      tbody.innerHTML = voters.map(v => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-mono font-bold text-slate-800">${v.dni}</td>
+          <td class="py-3 px-4 font-medium text-slate-900">${v.name}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-600">${v.pin}</td>
+          <td class="py-3 px-4">
+            ${v.hasVoted
+              ? '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800"><i class="fa-solid fa-check"></i> Votado</span>'
+              : '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Pendiente</span>'
+            }
+          </td>
+          <td class="py-3 px-4 text-xs text-slate-500">${v.votedAt || '—'}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderManageCandidates() {
+      document.getElementById("manage-cand-count").textContent = candidates.length;
+      const listEl = document.getElementById("manage-candidates-list");
+      listEl.innerHTML = candidates.map((c, idx) => `
+        <div class="py-3 flex items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-sm text-slate-900">${idx + 1}. ${c.name}</p>
+            <p class="text-xs text-slate-500">${c.role}</p>
+          </div>
+          <button onclick="deleteCandidate('${c.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition">
+            <i class="fa-solid fa-trash-can mr-1"></i> Eliminar
+          </button>
+        </div>
+      `).join("");
+    }
+
+    // Añadir Candidato
+    window.handleAddCandidate = async function(e) {
+      e.preventDefault();
+      const name = document.getElementById("new-cand-name").value.trim();
+      const role = document.getElementById("new-cand-role").value.trim();
+      if (!name || !role) return;
+
+      const newId = `cand_${Date.now()}`;
+      const newCand = {
+        id: newId,
+        name,
+        role,
+        order: candidates.length + 1
+      };
+
+      try {
+        if (!useMemoryFallback && db && currentUser) {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'candidates', newId), newCand);
+        } else {
+          candidates.push(newCand);
+          renderSecretaryDashboard();
+        }
+        document.getElementById("new-cand-name").value = "";
+        document.getElementById("new-cand-role").value = "";
+        showToast("Candidato añadido correctamente.", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Error al añadir candidato.", "error");
+      }
+    };
+
+    // Eliminar Candidato
+    window.deleteCandidate = async function(candId) {
+      try {
+        if (!useMemoryFallback && db && currentUser) {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'candidates', candId));
+        } else {
+          candidates = candidates.filter(c => c.id !== candId);
+          renderSecretaryDashboard();
+        }
+        showToast("Candidato eliminado de la lista.", "info");
+      } catch (err) {
+        console.error(err);
+        showToast("Error al eliminar candidato.", "error");
+      }
+    };
+
+    // Modal para añadir afiliado al censo
+    window.openAddVoterModal = function() {
+      openModal(
+        "Añadir Nuevo Votante al Censo",
+        `
+          <form id="add-voter-form" onsubmit="handleAddVoter(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">DNI / NIE</label>
+              <input type="text" id="new-voter-dni" required placeholder="Ej: 44556677N" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 uppercase text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre y Apellidos</label>
+              <input type="text" id="new-voter-name" required placeholder="Ej: Patricia Soler Campos" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Clave Única de Votación</label>
+              <input type="text" id="new-voter-pin" required value="VOTO-${Math.floor(200 + Math.random() * 799)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 uppercase font-mono text-sm" />
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Cancelar</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Guardar en Censo</button>
+            </div>
+          </form>
+        `,
+        ""
+      );
+    };
+
+    window.handleAddVoter = async function(e) {
+      e.preventDefault();
+      const dni = document.getElementById("new-voter-dni").value.trim().toUpperCase().replace(/[\s-]/g, "");
+      const name = document.getElementById("new-voter-name").value.trim();
+      const pin = document.getElementById("new-voter-pin").value.trim().toUpperCase();
+
+      if (voters.some(v => v.dni === dni)) {
+        showToast("Ese DNI ya está registrado en el censo.", "error");
+        return;
+      }
+
+      const newVoter = { dni, name, pin, hasVoted: false, votedAt: null };
+
+      try {
+        if (!useMemoryFallback && db && currentUser) {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'voters', dni), newVoter);
+        } else {
+          voters.push(newVoter);
+          renderSecretaryDashboard();
+        }
+        closeModal();
+        showToast(`Afiliado ${name} añadido al censo.`, "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Error al guardar el votante.", "error");
+      }
+    };
+
+    // Reiniciar Urna de Pruebas
+    window.confirmResetElection = function() {
+      openModal(
+        "¿Reiniciar Urna y Votos de Prueba?",
+        `<p class="text-slate-600">Esta acción eliminará todas las papeletas emitidas hasta ahora y volverá a poner a todos los afiliados del censo en estado <strong>"Pendiente"</strong> para poder realizar una nueva votación desde cero.</p>`,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Cancelar</button>
+          <button onclick="executeResetElection()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Sí, Reiniciar Todo</button>
+        `
+      );
+    };
+
+    window.executeResetElection = async function() {
+      closeModal();
+      try {
+        if (!useMemoryFallback && db && currentUser) {
+          const batch = writeBatch(db);
+          ballots.forEach(b => {
+            batch.delete(doc(db, 'artifacts', appId, 'public', 'data', 'ballots', b.id));
+          });
+          voters.forEach(v => {
+            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'voters', v.dni), {
+              hasVoted: false,
+              votedAt: null
+            });
+          });
+          await batch.commit();
+        } else {
+          ballots = [];
+          voters.forEach(v => { v.hasVoted = false; v.votedAt = null; });
+          renderSecretaryDashboard();
+        }
+        showToast("Urna reiniciada correctamente. Lista para votar.", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Error al reiniciar la votación.", "error");
+      }
+    };
+
+    // =========================================================================
+    // EXPORTACIÓN DE BASE DE DATOS A CSV (EXCEL)
+    // =========================================================================
+    window.exportResultsCSV = function() {
+      const ranked = computeElectionResults();
+      const headers = ["Posicion", "Candidato", "Seccion", "Puntos_Totales", "Votos_Recibidos", "8pts", "7pts", "6pts", "5pts", "4pts", "3pts", "2pts", "1pt"];
+      const rows = ranked.map((r, i) => [
+        i + 1,
+        `"${r.name}"`,
+        `"${r.role}"`,
+        r.totalPoints,
+        r.ballotAppearances,
+        r.breakdown[8], r.breakdown[7], r.breakdown[6], r.breakdown[5],
+        r.breakdown[4], r.breakdown[3], r.breakdown[2], r.breakdown[1]
+      ].join(";"));
+
+      downloadCSV("\uFEFF" + [headers.join(";"), ...rows].join("\n"), `Resultados_Primarias_${new Date().toISOString().slice(0, 10)}.csv`);
+      showToast("Archivo CSV de resultados generales descargado.", "success");
+    };
+
+    window.exportAuditCSV = function() {
+      const headers = ["Codigo_Papeleta", "Fecha_Hora", "8_Puntos", "7_Puntos", "6_Puntos", "5_Puntos", "4_Puntos", "3_Puntos", "2_Puntos", "1_Punto"];
+      const rows = ballots.map(b => {
+        const byPt = {};
+        (b.allocations || []).forEach(a => { byPt[a.points] = a.candidateName; });
+        return [
+          b.auditCode,
+          `"${b.timestamp}"`,
+          `"${byPt[8] || ''}"`, `"${byPt[7] || ''}"`, `"${byPt[6] || ''}"`, `"${byPt[5] || ''}"`,
+          `"${byPt[4] || ''}"`, `"${byPt[3] || ''}"`, `"${byPt[2] || ''}"`, `"${byPt[1] || ''}"`
+        ].join(";");
+      });
+
+      downloadCSV("\uFEFF" + [headers.join(";"), ...rows].join("\n"), `Auditoria_Papeletas_${new Date().toISOString().slice(0, 10)}.csv`);
+      showToast("Registro histórico de papeletas descargado.", "success");
+    };
+
+    function downloadCSV(content, filename) {
+      const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    // =========================================================================
+    // GENERACIÓN DEL ACTA OFICIAL EN PDF (jsPDF + AutoTable) Y VISTA PREVIA
+    // =========================================================================
+    window.downloadOfficialActaPDF = function() {
+      try {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast("La librería PDF aún está cargando. Inténtalo de nuevo en un segundo.", "warning");
+          return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+
+        const ranked = computeElectionResults();
+        const totalVoters = voters.length;
+        const votesCast = ballots.length;
+        const turnoutPct = totalVoters > 0 ? ((votesCast / totalVoters) * 100).toFixed(1) : "0.0";
+        const now = new Date();
+        const dateStr = now.toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
+        const timeStr = now.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+        // 1. Cabecera Institucional Superior
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, pageWidth, 34, "F");
+
+        doc.setFillColor(16, 185, 129);
+        doc.rect(0, 34, pageWidth, 1.8, "F");
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(15);
+        doc.text("ACTA OFICIAL DE ESCRUTINIO", 14, 14);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(203, 213, 225);
+        doc.text("ELECCIONES PRIMARIAS SINDICALES — CERTIFICACIÓN DE RESULTADOS", 14, 21);
+
+        doc.setFontSize(8.5);
+        doc.setTextColor(148, 163, 184);
+        doc.text(`Fecha de emisión: ${dateStr} a las ${timeStr} h`, 14, 28);
+        doc.text(`Ref. Acta: ACTA-${now.getTime().toString().slice(-6)}`, pageWidth - 14, 28, { align: "right" });
+
+        // 2. Bloque Resumen de Participación
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(14, 41, pageWidth - 28, 20, 2, 2, "FD");
+
+        const colW = (pageWidth - 28) / 4;
+        const stats = [
+          { label: "CENSO ELECTORAL", val: `${totalVoters} afiliados` },
+          { label: "VOTOS EMITIDOS", val: `${votesCast} papeletas` },
+          { label: "PARTICIPACIÓN", val: `${turnoutPct} %` },
+          { label: "VOTOS VÁLIDOS", val: `${votesCast} (100%)` }
+        ];
+
+        stats.forEach((st, i) => {
+          const xPos = 14 + colW * i + 4;
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text(st.label, xPos, 48);
+
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(11);
+          doc.setTextColor(15, 23, 42);
+          doc.text(st.val, xPos, 56);
+        });
+
+        // 3. Título Tabla 1: Clasificación General y Lista Electa
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.setTextColor(15, 23, 42);
+        doc.text("1. CLASIFICACIÓN GENERAL Y COMPOSICIÓN DE LA LISTA ELECTA (TOP 8)", 14, 70);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(71, 85, 105);
+        doc.text("Los 8 primeros candidatos conforman la lista titular electa. Desempate por mayor número de máximas puntuaciones (8p a 1p).", 14, 75);
+
+        const rankingBody = ranked.map((item, idx) => {
+          const pos = idx + 1;
+          const status = pos <= 8 ? "ELECTO/A" : "Suplente";
+          const breakdownStr = [8, 7, 6, 5, 4, 3, 2, 1]
+            .map(p => `${p}p:${item.breakdown[p]}`)
+            .join(" ");
+          return [
+            `${pos}º`,
+            status,
+            `${item.name}\n(${item.role})`,
+            `${item.totalPoints} pts`,
+            `${item.ballotAppearances}`,
+            breakdownStr
+          ];
+        });
+
+        doc.autoTable({
+          startY: 78,
+          head: [["Pos.", "Condición", "Candidato/a y Sección", "Puntos", "Votos", "Desglose (8p → 1p)"]],
+          body: rankingBody,
+          theme: "grid",
+          styles: {
+            font: "helvetica",
+            fontSize: 7.5,
+            cellPadding: 2.2,
+            textColor: [30, 41, 59],
+            lineColor: [203, 213, 225],
+            lineWidth: 0.2
+          },
+          headStyles: {
+            fillColor: [15, 23, 42],
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            halign: "center"
+          },
+          columnStyles: {
+            0: { halign: "center", fontStyle: "bold", cellWidth: 11 },
+            1: { halign: "center", fontStyle: "bold", cellWidth: 20 },
+            2: { cellWidth: 64 },
+            3: { halign: "right", fontStyle: "bold", cellWidth: 18 },
+            4: { halign: "center", cellWidth: 13 },
+            5: { fontSize: 6.8, cellWidth: 56 }
+          },
+          didParseCell: function(data) {
+            if (data.section === "body") {
+              const rowIndex = data.row.index;
+              if (rowIndex < 8) {
+                data.cell.styles.fillColor = [236, 253, 245];
+                if (data.column.index === 1 || data.column.index === 3) {
+                  data.cell.styles.textColor = [4, 120, 87];
+                }
+              }
+            }
+          }
+        });
+
+        // 4. Bloque de Firmas de la Mesa Electoral
+        let finalY = doc.lastAutoTable.finalY + 10;
+        if (finalY + 42 > pageHeight - 15) {
+          doc.addPage();
+          finalY = 20;
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text("2. DILIGENCIA DE VALIDACIÓN Y FIRMAS DE LA MESA ELECTORAL", 14, finalY);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(71, 85, 105);
+        doc.text("Y para que conste a los efectos oportunos y de transparencia sindical, firman la presente acta los miembros de la Mesa:", 14, finalY + 5);
+
+        const sigY = finalY + 10;
+        const boxW = (pageWidth - 36) / 3;
+        const roles = ["Presidencia de la Mesa", "Secretaría Electoral", "Interventor/a / Representante"];
+
+        roles.forEach((roleTitle, i) => {
+          const bx = 14 + i * (boxW + 4);
+          doc.setDrawColor(148, 163, 184);
+          doc.roundedRect(bx, sigY, boxW, 28, 1.5, 1.5, "S");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.5);
+          doc.setTextColor(30, 41, 59);
+          doc.text(roleTitle, bx + boxW / 2, sigY + 5, { align: "center" });
+
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(7);
+          doc.setTextColor(100, 116, 139);
+          doc.text("Fdo.: _______________________", bx + boxW / 2, sigY + 21, { align: "center" });
+          doc.text("DNI: ________________________", bx + boxW / 2, sigY + 25.5, { align: "center" });
+        });
+
+        // 5. Anexo de Auditoría de Papeletas
+        if (ballots.length > 0) {
+          doc.addPage();
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(11);
+          doc.setTextColor(15, 23, 42);
+          doc.text("3. ANEXO DE AUDITORÍA Y TRAZABILIDAD DE PAPELETAS ANÓNIMAS", 14, 18);
+
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(8);
+          doc.setTextColor(71, 85, 105);
+          doc.text(`Registro íntegro de las ${ballots.length} papeletas emitidas, ordenado cronológicamente para verificación e impugnaciones.`, 14, 23);
+
+          const auditBody = ballots.map(b => {
+            const allocSummary = (b.allocations || [])
+              .map(a => `${a.points}p: ${a.candidateName}`)
+              .join("  |  ");
+            return [
+              b.auditCode || "-",
+              b.timestamp || "-",
+              allocSummary
+            ];
+          });
+
+          doc.autoTable({
+            startY: 27,
+            head: [["Código Papeleta", "Fecha y Hora", "Distribución de Puntos (8 pts → 1 pt)"]],
+            body: auditBody,
+            theme: "striped",
+            styles: {
+              font: "helvetica",
+              fontSize: 7,
+              cellPadding: 2.2,
+              textColor: [30, 41, 59]
+            },
+            headStyles: {
+              fillColor: [30, 41, 59],
+              textColor: [255, 255, 255],
+              fontStyle: "bold"
+            },
+            columnStyles: {
+              0: { fontStyle: "bold", cellWidth: 32 },
+              1: { cellWidth: 32 },
+              2: { cellWidth: 118 }
+            }
+          });
+        }
+
+        // 6. Numeración de páginas al pie
+        const totalPages = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= totalPages; i++) {
+          doc.setPage(i);
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(7.5);
+          doc.setTextColor(148, 163, 184);
+          doc.text(
+            `Elecciones Primarias Sindicales • Documento Oficial Generado Electrónicamente • Página ${i} de ${totalPages}`,
+            pageWidth / 2,
+            pageHeight - 8,
+            { align: "center" }
+          );
+        }
+
+        doc.save(`Acta_Escrutinio_Primarias_Sindicato_${now.toISOString().slice(0, 10)}.pdf`);
+        showToast("Acta Oficial en PDF generada y descargada correctamente.", "success");
+      } catch (err) {
+        console.error("Error generando PDF:", err);
+        showToast("No se pudo generar el PDF. Revisa la consola.", "error");
+      }
+    };
+
+    // Vista Previa Formal del Acta antes de descargar o imprimir
+    window.openActaPreviewModal = function() {
+      const ranked = computeElectionResults();
+      const totalVoters = voters.length;
+      const votesCast = ballots.length;
+      const turnoutPct = totalVoters > 0 ? ((votesCast / totalVoters) * 100).toFixed(1) : "0.0";
+      const nowStr = new Date().toLocaleString("es-ES");
+
+      const tableRows = ranked.map((r, idx) => {
+        const pos = idx + 1;
+        const isElected = pos <= 8;
+        return `
+          <tr class="border-b border-slate-200 ${isElected ? 'bg-emerald-50/60' : ''}">
+            <td class="py-1.5 px-2 text-center font-bold">${pos}º</td>
+            <td class="py-1.5 px-2 font-bold ${isElected ? 'text-emerald-700' : 'text-slate-500'}">${isElected ? 'ELECTO/A' : 'Suplente'}</td>
+            <td class="py-1.5 px-2">
+              <div class="font-semibold text-slate-900">${r.name}</div>
+              <div class="text-[10px] text-slate-500">${r.role}</div>
+            </td>
+            <td class="py-1.5 px-2 text-right font-extrabold text-slate-900">${r.totalPoints} pts</td>
+            <td class="py-1.5 px-2 text-center">${r.ballotAppearances}</td>
+          </tr>
+        `;
+      }).join("");
+
+      openModal(
+        "Vista Previa del Acta Oficial de Escrutinio",
+        `
+          <div class="border border-slate-300 rounded-xl overflow-hidden bg-white text-slate-800">
+            <div class="bg-slate-900 text-white p-4 border-b-4 border-emerald-500">
+              <h4 class="font-extrabold text-base tracking-wide">ACTA OFICIAL DE ESCRUTINIO</h4>
+              <p class="text-xs text-slate-300">Elecciones Primarias Sindicales &bull; Emitida el ${nowStr}</p>
+            </div>
+            <div class="p-4 space-y-4">
+              <div class="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200 text-center text-xs">
+                <div><span class="text-slate-500 block">Censo</span><strong class="text-sm text-slate-900">${totalVoters}</strong></div>
+                <div><span class="text-slate-500 block">Votos Emitidos</span><strong class="text-sm text-slate-900">${votesCast}</strong></div>
+                <div><span class="text-slate-500 block">Participación</span><strong class="text-sm text-emerald-700">${turnoutPct}%</strong></div>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-100 text-slate-700 uppercase text-[10px]">
+                    <tr>
+                      <th class="py-2 px-2 text-center">Pos.</th>
+                      <th class="py-2 px-2">Condición</th>
+                      <th class="py-2 px-2">Candidato/a</th>
+                      <th class="py-2 px-2 text-right">Puntos</th>
+                      <th class="py-2 px-2 text-center">Votos</th>
+                    </tr>
+                  </thead>
+                  <tbody>${tableRows}</tbody>
+                </table>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 pt-2 text-center text-[10px] text-slate-500">
+                <div class="border border-slate-300 rounded-lg p-2 h-16 flex flex-col justify-between">
+                  <span class="font-bold text-slate-700">Presidencia Mesa</span>
+                  <span>Fdo.: _____________</span>
+                </div>
+                <div class="border border-slate-300 rounded-lg p-2 h-16 flex flex-col justify-between">
+                  <span class="font-bold text-slate-700">Secretaría Electoral</span>
+                  <span>Fdo.: _____________</span>
+                </div>
+                <div class="border border-slate-300 rounded-lg p-2 h-16 flex flex-col justify-between">
+                  <span class="font-bold text-slate-700">Interventor/a</span>
+                  <span>Fdo.: _____________</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cerrar</button>
+          <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5">
+            <i class="fa-solid fa-print"></i><span>Imprimir</span>
+          </button>
+          <button onclick="closeModal(); downloadOfficialActaPDF();" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+            <i class="fa-solid fa-file-pdf"></i><span>Descargar PDF Oficial</span>
+          </button>
+        `
+      );
+    };
+
+    // =========================================================================
+    // UTILIDADES DE INTERFAZ (TOASTS Y MODALES)
+    // =========================================================================
+    window.openModal = function(title, bodyHtml, footerHtml = "") {
+      const modal = document.getElementById("custom-modal");
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = bodyHtml;
+      document.getElementById("modal-footer").innerHTML = footerHtml;
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    };
+
+    window.closeModal = function() {
+      const modal = document.getElementById("custom-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    };
+
+    window.showToast = function(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+
+      const styles = {
+        success: "bg-emerald-900 text-white border-emerald-700",
+        error: "bg-rose-900 text-white border-rose-700",
+        warning: "bg-amber-900 text-white border-amber-700",
+        info: "bg-slate-900 text-white border-slate-700"
+      };
+
+      const icons = {
+        success: "fa-circle-check text-emerald-400",
+        error: "fa-circle-exclamation text-rose-400",
+        warning: "fa-triangle-exclamation text-amber-400",
+        info: "fa-circle-info text-blue-400"
+      };
+
+      const toast = document.createElement("div");
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium fade-in ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i>
+        <span class="flex-1">${message}</span>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(6px)";
+        toast.style.transition = "all 0.25s ease";
+        setTimeout(() => toast.remove(), 250);
+      }, 4000);
+    };
+
+    // Cerrar modal al hacer clic fuera del cuadro o pulsar Escape
+    document.getElementById("custom-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "custom-modal") closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeModal();
+    });
+
+    // Arrancar aplicación
+    initApp();
+  </script>
+</body>
+</html>
